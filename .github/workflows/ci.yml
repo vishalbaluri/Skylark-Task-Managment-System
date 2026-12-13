@@ -1,0 +1,33 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Run unit tests
+        run: gradle :core:common:test :core:model:test --stacktrace
+
+      - name: Assemble dev debug APKs
+        env:
+          SUPABASE_DEV_URL: ${{ secrets.SUPABASE_DEV_URL || 'https://placeholder-dev.supabase.co' }}
+          SUPABASE_DEV_ANON_KEY: ${{ secrets.SUPABASE_DEV_ANON_KEY || 'placeholder-dev-key' }}
+        run: gradle :app:assembleDevDebug :tv:assembleDevDebug --stacktrace

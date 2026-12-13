@@ -1,0 +1,20 @@
+# Gradle & Android build outputs
+.gradle/
+**/build/
+*.iml
+.idea/
+local.properties
+*.jks
+*.keystore
+captures/
+.cxx/
+
+# Supabase local artifacts
+supabase/.branches/
+supabase/.temp/
+.env
+.env.local
+
+# OS files
+.DS_Store
+Thumbs.db

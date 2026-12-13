@@ -1,0 +1,23 @@
+name: Supabase Free Tier Keep-Alive
+
+on:
+  schedule:
+    # Twice weekly ping prevents 7-day inactivity pause on Supabase Free Tier
+    - cron: "0 4 * * 1,4"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping app_config endpoint
+        run: |
+          if [ -n "${{ secrets.SUPABASE_PROD_URL }}" ] && [ -n "${{ secrets.SUPABASE_PROD_ANON_KEY }}" ]; then
+            curl -sf \
+              -H "apikey: ${{ secrets.SUPABASE_PROD_ANON_KEY }}" \
+              -H "Authorization: Bearer ${{ secrets.SUPABASE_PROD_ANON_KEY }}" \
+              "${{ secrets.SUPABASE_PROD_URL }}/rest/v1/app_config?select=id&limit=1" > /dev/null
+            echo "Supabase keep-alive ping succeeded."
+          else
+            echo "Secrets not configured yet; skipping ping."
+          fi

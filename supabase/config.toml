@@ -1,0 +1,21 @@
+project_id = "skylark-tasks"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+enable_signup = false
+site_url = "https://skylarkembedded.com"
+
+[auth.email]
+enable_signup = false
+enable_confirmations = true

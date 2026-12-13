@@ -1,0 +1,10 @@
+# Copy this file to local.properties and fill in your Supabase Free Tier project details.
+# Never commit local.properties to version control.
+
+# sdk.dir=C\:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+
+SUPABASE_DEV_URL=https://YOUR_DEV_PROJECT_REF.supabase.co
+SUPABASE_DEV_ANON_KEY=YOUR_DEV_ANON_KEY
+
+SUPABASE_PROD_URL=https://YOUR_PROD_PROJECT_REF.supabase.co
+SUPABASE_PROD_ANON_KEY=YOUR_PROD_ANON_KEY
