@@ -46,8 +46,15 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const { admin } = await requireAdmin(req);
-    const { email, password, displayName, role = "user", department = null, avatarColorHex = "#0E7490" } =
-      await req.json();
+    const {
+      email,
+      password,
+      displayName,
+      role = "user",
+      department = null,
+      designation = null,
+      avatarColorHex = "#0E7490",
+    } = await req.json();
 
     if (!email || !password || !displayName || !["admin", "user"].includes(role)) {
       return jsonResponse({ error: "Invalid employee payload" }, 400);
@@ -70,6 +77,7 @@ serve(async (req) => {
         display_name: String(displayName).trim(),
         role,
         department,
+        designation: designation != null && String(designation).trim().length > 0 ? String(designation).trim() : null,
         avatar_color_hex: avatarColorHex,
         is_active: true,
       })

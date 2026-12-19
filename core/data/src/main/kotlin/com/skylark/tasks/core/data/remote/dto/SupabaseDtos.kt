@@ -11,8 +11,10 @@ import com.skylark.tasks.core.model.TvDevice
 import com.skylark.tasks.core.model.TvLayoutMode
 import com.skylark.tasks.core.model.UserProfile
 import com.skylark.tasks.core.model.UserRole
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 data class ProfileDto(
@@ -21,7 +23,9 @@ data class ProfileDto(
     @SerialName("display_name") val displayName: String,
     val role: String,
     val department: String? = null,
+    val designation: String? = null,
     @SerialName("avatar_color_hex") val avatarColorHex: String = "#0E7490",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
     @SerialName("is_active") val isActive: Boolean = true,
 ) {
     fun toDomain(): UserProfile = UserProfile(
@@ -30,7 +34,9 @@ data class ProfileDto(
         displayName = displayName,
         role = UserRole.fromDb(role),
         department = department,
+        designation = designation,
         avatarColorHex = avatarColorHex,
+        avatarUrl = avatarUrl,
         isActive = isActive,
     )
 }
@@ -95,7 +101,9 @@ data class TaskViewDto(
     val priority: String = "MEDIUM",
     @SerialName("assignee_id") val assigneeId: String,
     @SerialName("assignee_name") val assigneeName: String = "",
+    @SerialName("assignee_designation") val assigneeDesignation: String? = null,
     @SerialName("assignee_avatar_color") val assigneeAvatarColor: String = "#0E7490",
+    @SerialName("assignee_avatar_url") val assigneeAvatarUrl: String? = null,
     @SerialName("created_by_id") val createdById: String,
     @SerialName("created_by_role") val createdByRole: String = "user",
     @SerialName("category_id") val categoryId: String? = null,
@@ -113,11 +121,13 @@ data class TaskViewDto(
         id = id,
         title = title,
         description = description,
-        status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.TODO),
+        status = TaskStatus.fromDb(status),
         priority = runCatching { TaskPriority.valueOf(priority) }.getOrDefault(TaskPriority.MEDIUM),
         assigneeId = assigneeId,
         assigneeName = assigneeName,
+        assigneeDesignation = assigneeDesignation,
         assigneeAvatarColor = assigneeAvatarColor,
+        assigneeAvatarUrl = assigneeAvatarUrl,
         createdById = createdById,
         createdByRole = UserRole.fromDb(createdByRole),
         categoryId = categoryId,
@@ -157,7 +167,7 @@ data class TaskWriteDto(
             id = task.id,
             title = task.title,
             description = task.description,
-            status = task.status.name,
+            status = task.status.toDb(),
             priority = task.priority.name,
             assigneeId = task.assigneeId,
             createdById = task.createdById,
@@ -173,10 +183,11 @@ data class TaskWriteDto(
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class TvPairingRequestResponse(
     val code: String,
-    val expiresAt: String,
+    @JsonNames("expires_at") val expiresAt: String,
 )
 
 @Serializable
@@ -184,4 +195,9 @@ data class TvPairingCheckResponse(
     val status: String,
     val email: String? = null,
     val password: String? = null,
+)
+
+@Serializable
+data class EdgeErrorResponse(
+    val error: String? = null,
 )

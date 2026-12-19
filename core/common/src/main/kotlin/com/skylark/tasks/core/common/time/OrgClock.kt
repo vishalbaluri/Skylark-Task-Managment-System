@@ -15,10 +15,12 @@ object OrgClock {
     fun todayDateKey(
         timezoneId: String = DEFAULT_TIMEZONE_ID,
         clock: Clock = Clock.System,
-    ): String {
-        val tz = safeTimeZone(timezoneId)
-        return clock.now().toLocalDateTime(tz).date.toString()
-    }
+    ): String = dateKeyFor(clock.now(), timezoneId)
+
+    fun dateKeyFor(
+        instant: Instant,
+        timezoneId: String = DEFAULT_TIMEZONE_ID,
+    ): String = instant.toLocalDateTime(safeTimeZone(timezoneId)).date.toString()
 
     fun shiftDateKey(dateKey: String, deltaDays: Int): String {
         val date = LocalDate.parse(dateKey)

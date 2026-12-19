@@ -18,6 +18,7 @@ import dagger.assisted.AssistedInject
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 @HiltWorker
 class SyncPendingMutationsWorker @AssistedInject constructor(
@@ -37,6 +38,13 @@ class SyncPendingMutationsWorker @AssistedInject constructor(
         for (mutation in queued) {
             try {
                 when (mutation.operation) {
+                    "UPDATE_STATUS" -> {
+                        val payload = json.decodeFromString<JsonObject>(mutation.payloadJson)
+                        supabase.from("tasks").update(payload) {
+                            filter { eq("id", mutation.taskId) }
+                        }
+                        taskDao.updateSyncState(mutation.taskId, SyncState.SYNCED.name)
+                    }
                     "UPSERT" -> {
                         val dto = json.decodeFromString<TaskWriteDto>(mutation.payloadJson)
                         supabase.from("tasks").upsert(dto)

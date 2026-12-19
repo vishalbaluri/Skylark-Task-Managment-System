@@ -19,3 +19,12 @@ site_url = "https://skylarkembedded.com"
 [auth.email]
 enable_signup = false
 enable_confirmations = true
+
+[functions.tv-request-pairing]
+verify_jwt = false
+
+[functions.tv-check-pairing]
+verify_jwt = false
+
+[functions.employee-signup]
+verify_jwt = false

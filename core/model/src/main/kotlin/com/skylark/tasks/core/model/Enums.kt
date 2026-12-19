@@ -24,13 +24,23 @@ enum class UserRole {
 enum class TaskStatus(val defaultLabel: String) {
     TODO("To Do"),
     IN_PROGRESS("In Progress"),
-    DONE("Done"),
+    COMPLETED("Completed"),
     ;
 
     fun next(): TaskStatus = when (this) {
         TODO -> IN_PROGRESS
-        IN_PROGRESS -> DONE
-        DONE -> TODO
+        IN_PROGRESS -> COMPLETED
+        COMPLETED -> TODO
+    }
+
+    fun toDb(): String = if (this == COMPLETED) "DONE" else name
+
+    companion object {
+        fun fromDb(value: String): TaskStatus = when (value.uppercase()) {
+            "DONE", "COMPLETED" -> COMPLETED
+            "IN_PROGRESS" -> IN_PROGRESS
+            else -> TODO
+        }
     }
 }
 

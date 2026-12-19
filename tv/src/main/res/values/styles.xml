@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SkylarkTv" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/tv_splash_background</item>
+        <item name="android:colorBackground">@color/tv_window_bg</item>
+    </style>
+
+    <color name="tv_window_bg">#0B1220</color>
+    <color name="tv_splash_bg">#252C38</color>
+</resources>

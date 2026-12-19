@@ -30,6 +30,7 @@ import com.skylark.tasks.core.data.repository.AuthRepository
 import com.skylark.tasks.core.data.repository.TvRepository
 import com.skylark.tasks.core.designsystem.theme.SkylarkColors
 import com.skylark.tasks.core.designsystem.theme.SkylarkSpacing
+import com.skylark.tasks.tv.data.TvSessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,7 @@ data class TvPairingUiState(
 class TvPairingViewModel @Inject constructor(
     private val tvRepository: TvRepository,
     private val authRepository: AuthRepository,
+    private val tvSessionStore: TvSessionStore,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TvPairingUiState())
     val uiState: StateFlow<TvPairingUiState> = _uiState.asStateFlow()
@@ -87,6 +89,7 @@ class TvPairingViewModel @Inject constructor(
                     if (!email.isNullOrBlank() && !pass.isNullOrBlank()) {
                         authRepository.signIn(email, pass)
                             .onSuccess {
+                                tvSessionStore.saveCredentials(email, pass)
                                 _uiState.update { it.copy(isPaired = true, statusMessage = "Paired!") }
                                 return
                             }

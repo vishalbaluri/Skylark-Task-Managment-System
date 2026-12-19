@@ -150,7 +150,7 @@ fun TaskPriority.color(): Color = when (this) {
 fun TaskStatus.color(): Color = when (this) {
     TaskStatus.TODO -> SkylarkColors.StatusTodo
     TaskStatus.IN_PROGRESS -> SkylarkColors.StatusInProgress
-    TaskStatus.DONE -> SkylarkColors.StatusDone
+    TaskStatus.COMPLETED -> SkylarkColors.StatusDone
 }
 
 fun parseHexColor(hex: String, fallback: Color = SkylarkColors.TealSecondary): Color =

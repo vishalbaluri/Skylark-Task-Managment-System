@@ -25,7 +25,9 @@ data class TaskEntity(
     val priority: String,
     val assigneeId: String,
     val assigneeName: String,
+    val assigneeDesignation: String?,
     val assigneeAvatarColor: String,
+    val assigneeAvatarUrl: String?,
     val createdById: String,
     val createdByRole: String,
     val categoryId: String?,
@@ -44,11 +46,13 @@ data class TaskEntity(
         id = id,
         title = title,
         description = description,
-        status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.TODO),
+        status = TaskStatus.fromDb(status),
         priority = runCatching { TaskPriority.valueOf(priority) }.getOrDefault(TaskPriority.MEDIUM),
         assigneeId = assigneeId,
         assigneeName = assigneeName,
+        assigneeDesignation = assigneeDesignation,
         assigneeAvatarColor = assigneeAvatarColor,
+        assigneeAvatarUrl = assigneeAvatarUrl,
         createdById = createdById,
         createdByRole = UserRole.fromDb(createdByRole),
         categoryId = categoryId,
@@ -73,7 +77,9 @@ data class TaskEntity(
             priority = task.priority.name,
             assigneeId = task.assigneeId,
             assigneeName = task.assigneeName,
+            assigneeDesignation = task.assigneeDesignation,
             assigneeAvatarColor = task.assigneeAvatarColor,
+            assigneeAvatarUrl = task.assigneeAvatarUrl,
             createdById = task.createdById,
             createdByRole = task.createdByRole.toDb(),
             categoryId = task.categoryId,
@@ -108,6 +114,17 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE isArchived = 0 AND assigneeId = :assigneeId AND dateKey = :dateKey ORDER BY updatedAtIso DESC")
     fun observeTasksForUserDate(assigneeId: String, dateKey: String): Flow<List<TaskEntity>>
 
+    @Query(
+        "SELECT * FROM tasks " +
+            "WHERE isArchived = 0 AND assigneeId = :assigneeId " +
+            "AND (dateKey = :todayDateKey OR (dateKey < :todayDateKey AND status NOT IN ('DONE', 'COMPLETED'))) " +
+            "ORDER BY dateKey DESC, updatedAtIso DESC",
+    )
+    fun observeUserTodayAndCarryOverTasks(assigneeId: String, todayDateKey: String): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
+    suspend fun getById(taskId: String): TaskEntity?
+
     @Query("SELECT * FROM tasks WHERE isArchived = 0 ORDER BY dateKey DESC, updatedAtIso DESC")
     fun observeAllActiveTasks(): Flow<List<TaskEntity>>
 
@@ -122,6 +139,15 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET syncState = :syncState WHERE id = :taskId")
     suspend fun updateSyncState(taskId: String, syncState: String)
+
+    @Query("SELECT * FROM tasks WHERE isArchived = 0 AND status != 'COMPLETED' AND status != 'DONE' AND dateKey <= :todayDateKey")
+    suspend fun getIncompleteTasksUpToDate(todayDateKey: String): List<TaskEntity>
+
+    @Query("DELETE FROM tasks WHERE syncState = 'SYNCED' AND id NOT IN (:ids)")
+    suspend fun deleteSyncedNotIn(ids: List<String>)
+
+    @Query("DELETE FROM tasks WHERE syncState = 'SYNCED'")
+    suspend fun deleteAllSynced()
 
     @Query("DELETE FROM tasks")
     suspend fun clearAll()
@@ -140,11 +166,17 @@ interface PendingMutationDao {
 
     @Query("DELETE FROM pending_mutations WHERE seq = :seq")
     suspend fun deleteBySeq(seq: Long)
+
+    @Query("DELETE FROM pending_mutations WHERE taskId = :taskId")
+    suspend fun deleteForTask(taskId: String)
+
+    @Query("DELETE FROM pending_mutations")
+    suspend fun clearAll()
 }
 
 @Database(
     entities = [TaskEntity::class, PendingMutationEntity::class],
-    version = 1,
+    version = 3,
     exportSchema = false,
 )
 abstract class SkylarkDatabase : RoomDatabase() {

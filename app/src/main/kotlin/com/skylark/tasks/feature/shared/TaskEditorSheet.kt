@@ -120,7 +120,13 @@ fun TaskEditorSheet(
                     ) {
                         employees.filter { it.isActive }.forEach { emp ->
                             DropdownMenuItem(
-                                text = { Text("${emp.displayName} (${emp.department ?: emp.role.name})") },
+                                text = {
+                                    val meta = listOfNotNull(
+                                        emp.designation?.takeIf { it.isNotBlank() },
+                                        emp.department?.takeIf { it.isNotBlank() } ?: emp.role.name,
+                                    ).joinToString(" • ")
+                                    Text("${emp.displayName} ($meta)")
+                                },
                                 onClick = {
                                     selectedAssigneeId = emp.id
                                     assigneeExpanded = false
@@ -235,7 +241,12 @@ fun TaskEditorSheet(
                         categoryName = cat?.name,
                         categoryColorHex = cat?.colorHex,
                         dateKey = existingTask?.dateKey ?: dateKey,
+                        dueAtIso = existingTask?.dueAtIso,
+                        completedAtIso = existingTask?.completedAtIso,
                         recurrenceType = recurrence,
+                        recurrenceEndDate = existingTask?.recurrenceEndDate,
+                        isArchived = existingTask?.isArchived ?: false,
+                        updatedAtIso = existingTask?.updatedAtIso,
                     )
                     onSave(task)
                 }) {

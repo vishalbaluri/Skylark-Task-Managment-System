@@ -9,7 +9,9 @@ data class UserProfile(
     val displayName: String,
     val role: UserRole,
     val department: String? = null,
+    val designation: String? = null,
     val avatarColorHex: String = "#0E7490",
+    val avatarUrl: String? = null,
     val isActive: Boolean = true,
 ) {
     val initials: String
@@ -40,7 +42,9 @@ data class Task(
     val priority: TaskPriority = TaskPriority.MEDIUM,
     val assigneeId: String,
     val assigneeName: String = "",
+    val assigneeDesignation: String? = null,
     val assigneeAvatarColor: String = "#0E7490",
+    val assigneeAvatarUrl: String? = null,
     val createdById: String,
     val createdByRole: UserRole = UserRole.USER,
     val categoryId: String? = null,
@@ -93,10 +97,10 @@ data class DashboardSummary(
     companion object {
         fun from(tasks: List<Task>, todayDateKey: String): DashboardSummary {
             val total = tasks.size
-            val completed = tasks.count { it.status == TaskStatus.DONE }
-            val pending = tasks.count { it.status != TaskStatus.DONE }
+            val completed = tasks.count { it.status == TaskStatus.COMPLETED }
+            val pending = tasks.count { it.status != TaskStatus.COMPLETED }
             val overdue = tasks.count {
-                it.status != TaskStatus.DONE && it.dateKey < todayDateKey
+                it.status != TaskStatus.COMPLETED && it.dateKey < todayDateKey
             }
             return DashboardSummary(total, completed, pending, overdue)
         }
