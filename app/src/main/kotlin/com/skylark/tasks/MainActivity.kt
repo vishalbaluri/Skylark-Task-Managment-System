@@ -12,9 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,10 +67,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.skylark.tasks.core.common.time.OrgClock
 import com.skylark.tasks.core.data.repository.AuthRepository
+import com.skylark.tasks.core.data.repository.TvRepository
 import com.skylark.tasks.core.designsystem.component.LoadingStateView
 import com.skylark.tasks.core.designsystem.theme.SkylarkSpacing
 import com.skylark.tasks.core.designsystem.theme.SkylarkTheme
@@ -84,6 +83,7 @@ import com.skylark.tasks.core.model.UserRole
 import com.skylark.tasks.feature.account.ChangeEmailDialog
 import com.skylark.tasks.feature.account.ChangePasswordDialog
 import com.skylark.tasks.feature.account.EditProfileDialog
+import com.skylark.tasks.feature.account.PairTvDialog
 import com.skylark.tasks.feature.account.ProfileAvatar
 import com.skylark.tasks.feature.account.SkylarkDrawerContent
 import com.skylark.tasks.feature.admin.AdminDashboardScreen
@@ -100,7 +100,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
-import java.io.File
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.minutes
 
@@ -109,17 +108,21 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var authRepository: AuthRepository
 
+    @Inject
+    lateinit var tvRepository: TvRepository
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = getSharedPreferences("skylark_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("overdue_reminders_enabled", false)) {
+            // Re-align existing schedules to 9:30 AM IST.
+            OverdueReminderWorker.schedule(this)
+        }
         setContent {
-            val systemDark = isSystemInDarkTheme()
             var isDarkTheme by remember {
-                mutableStateOf(
-                    if (prefs.contains("dark_theme")) prefs.getBoolean("dark_theme", systemDark) else systemDark,
-                )
+                mutableStateOf(prefs.getBoolean("dark_theme", false))
             }
 
             var overdueRemindersEnabled by remember {
@@ -130,7 +133,10 @@ class MainActivity : ComponentActivity() {
                 val style = if (isDarkTheme) {
                     SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 } else {
-                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
                 }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
@@ -140,6 +146,7 @@ class MainActivity : ComponentActivity() {
             SkylarkTheme(darkTheme = isDarkTheme) {
                 SkylarkRootApp(
                     authRepository = authRepository,
+                    tvRepository = tvRepository,
                     useNavRail = useNavRail,
                     isDarkTheme = isDarkTheme,
                     overdueRemindersEnabled = overdueRemindersEnabled,
@@ -167,6 +174,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SkylarkRootApp(
     authRepository: AuthRepository,
+    tvRepository: TvRepository,
     useNavRail: Boolean,
     isDarkTheme: Boolean,
     overdueRemindersEnabled: Boolean,
@@ -202,6 +210,7 @@ private fun SkylarkRootApp(
     var showEditProfileDialog by remember(user.id) { mutableStateOf(false) }
     var showChangePasswordDialog by remember(user.id) { mutableStateOf(false) }
     var showChangeEmailDialog by remember(user.id) { mutableStateOf(false) }
+    var showPairTvDialog by remember(user.id) { mutableStateOf(false) }
     var avatarVersion by remember(user.id) { mutableIntStateOf(0) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -222,7 +231,10 @@ private fun SkylarkRootApp(
             onSetOverdueReminders(false)
             scope.launch { snackbarHostState.showSnackbar("Daily overdue reminders turned off") }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
@@ -264,7 +276,12 @@ private fun SkylarkRootApp(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         runCatching {
-                            context.startActivity(Intent.createChooser(openIntent, "Open Excel Report"))
+                            context.startActivity(
+                                Intent.createChooser(
+                                    openIntent,
+                                    "Open Excel Report"
+                                )
+                            )
                         }.onFailure {
                             snackbarHostState.showSnackbar("No Excel viewer app found. Check your Downloads folder.")
                         }
@@ -281,7 +298,11 @@ private fun SkylarkRootApp(
     }
 
     val navItems = if (isAdmin) {
-        listOf("Dashboard" to Icons.Default.Dashboard, "Employees" to Icons.Default.People, "Settings" to Icons.Default.Settings)
+        listOf(
+            "Dashboard" to Icons.Default.Dashboard,
+            "Employees" to Icons.Default.People,
+            "Settings" to Icons.Default.Settings
+        )
     } else {
         listOf("Today" to Icons.Default.Today, "History" to Icons.Default.History)
     }
@@ -323,6 +344,10 @@ private fun SkylarkRootApp(
                     showChangeEmailDialog = true
                 },
                 onExportExcel = triggerExportExcel,
+                onPairTvClick = {
+                    scope.launch { drawerState.close() }
+                    showPairTvDialog = true
+                },
                 onSyncNow = {
                     if (isAdmin) adminVm?.refreshAll() else userVm?.refresh()
                     scope.launch { snackbarHostState.showSnackbar("Synced latest tasks") }
@@ -420,7 +445,11 @@ private fun SkylarkRootApp(
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                ) {
                     if (isAdmin && adminVm != null && adminState != null) {
                         when (selectedTab) {
                             0 -> AdminDashboardScreen(
@@ -432,11 +461,13 @@ private fun SkylarkRootApp(
                                 onEditTask = { editingTask = it; showEditor = true },
                                 onUpdateStatus = adminVm::updateStatus,
                             )
+
                             1 -> EmployeesScreen(
                                 state = adminState,
                                 onCreateEmployee = adminVm::createEmployee,
                                 onToggleActive = adminVm::toggleEmployeeActive,
                             )
+
                             else -> AdminSettingsScreen(
                                 state = adminState,
                                 onPairTv = adminVm::pairTv,
@@ -476,6 +507,17 @@ private fun SkylarkRootApp(
                 if (isAdmin) adminVm?.deleteTask(id) else userVm?.deleteTask(id)
                 showEditor = false
             },
+        )
+    }
+
+    if (showPairTvDialog) {
+        PairTvDialog(
+            tvRepository = tvRepository,
+            onPaired = {
+                if (isAdmin) adminVm?.refreshAll()
+                scope.launch { snackbarHostState.showSnackbar("TV display paired successfully") }
+            },
+            onDismiss = { showPairTvDialog = false },
         )
     }
 

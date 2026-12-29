@@ -52,6 +52,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -123,11 +125,10 @@ class AuthRepository @Inject constructor(
 
     suspend fun updateEmail(newEmail: String, userId: String): Result<UserProfile> = runCatching {
         val normalized = newEmail.trim().lowercase()
-        val token = supabase.requireAccessToken()
+        supabase.requireAccessToken()
         val response = supabase.functions.invoke(
             function = "update-email",
             body = buildJsonObject { put("email", normalized) },
-            headers = Headers.build { append(HttpHeaders.Authorization, "Bearer $token") },
         )
         val rawBody = response.bodyAsText()
         if (!response.status.isSuccess()) {
@@ -168,8 +169,64 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun uploadAvatar(userId: String, jpegBytes: ByteArray): Result<UserProfile> = runCatching {
-        val token = supabase.auth.currentAccessTokenOrNull()
-            ?: error("Not authenticated")
+        val token = supabase.requireAccessToken()
+        val publicUrl = tryUploadAvatarViaPresignedS3(token, jpegBytes)
+            ?: uploadAvatarToSupabaseStorage(userId, token, jpegBytes)
+
+        supabase.from("profiles").update(
+            buildJsonObject { put("avatar_url", publicUrl) },
+        ) {
+            filter { eq("id", userId) }
+        }
+        supabase.from("profiles")
+            .select { filter { eq("id", userId) } }
+            .decodeSingle<ProfileDto>()
+            .toDomain()
+    }
+
+    private suspend fun tryUploadAvatarViaPresignedS3(token: String, jpegBytes: ByteArray): String? {
+        val presign = runCatching {
+            val response = supabase.functions.invoke(
+                function = "create-upload-url",
+                body = buildJsonObject { put("contentType", "image/jpeg") },
+            )
+            if (!response.status.isSuccess()) return@runCatching null
+            val obj = json.parseToJsonElement(response.bodyAsText()).jsonObject
+            val uploadUrl = obj["uploadUrl"]?.jsonPrimitive?.content ?: return@runCatching null
+            val publicUrl = obj["publicUrl"]?.jsonPrimitive?.content ?: return@runCatching null
+            uploadUrl to publicUrl
+        }.getOrNull() ?: return null
+
+        val (uploadUrl, publicUrl) = presign
+        withContext(Dispatchers.IO) {
+            val conn = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"
+                doOutput = true
+                setFixedLengthStreamingMode(jpegBytes.size)
+                setRequestProperty("Content-Type", "image/jpeg")
+                setRequestProperty("Content-Length", jpegBytes.size.toString())
+                connectTimeout = 15_000
+                readTimeout = 20_000
+            }
+            try {
+                conn.outputStream.use { it.write(jpegBytes) }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                    error("External storage upload failed (HTTP $code): $err")
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return publicUrl
+    }
+
+    private suspend fun uploadAvatarToSupabaseStorage(
+        userId: String,
+        token: String,
+        jpegBytes: ByteArray,
+    ): String {
         val baseUrl = creds.url.trimEnd('/')
         val objectPath = "$userId.jpg"
         val uploadUrl = "$baseUrl/storage/v1/object/avatars/$objectPath"
@@ -197,16 +254,7 @@ class AuthRepository @Inject constructor(
             }
         }
 
-        val publicUrl = "$baseUrl/storage/v1/object/public/avatars/$objectPath?v=${System.currentTimeMillis()}"
-        supabase.from("profiles").update(
-            buildJsonObject { put("avatar_url", publicUrl) },
-        ) {
-            filter { eq("id", userId) }
-        }
-        supabase.from("profiles")
-            .select { filter { eq("id", userId) } }
-            .decodeSingle<ProfileDto>()
-            .toDomain()
+        return "$baseUrl/storage/v1/object/public/avatars/$objectPath?v=${System.currentTimeMillis()}"
     }
 
     suspend fun removeAvatar(userId: String): Result<UserProfile> = runCatching {
@@ -417,11 +465,10 @@ class TaskRepository @Inject constructor(
 
     suspend fun exportTasksCsv(fallbackTasks: List<Task>): Result<String> = runCatching {
         val response = runCatching {
-            val token = supabase.requireAccessToken()
+            supabase.requireAccessToken()
             supabase.functions.invoke(
                 function = "export-report-csv",
                 body = buildJsonObject {},
-                headers = Headers.build { append(HttpHeaders.Authorization, "Bearer $token") },
             )
         }.getOrNull()
 
@@ -557,7 +604,7 @@ class UserRepository @Inject constructor(
         department: String?,
         designation: String? = null,
     ): Result<Unit> = runCatching {
-        val token = supabase.requireAccessToken()
+        supabase.requireAccessToken()
         supabase.functions.invoke(
             function = "admin-create-employee",
             body = buildJsonObject {
@@ -568,19 +615,17 @@ class UserRepository @Inject constructor(
                 if (!department.isNullOrBlank()) put("department", department.trim())
                 if (!designation.isNullOrBlank()) put("designation", designation.trim())
             },
-            headers = Headers.build { append(HttpHeaders.Authorization, "Bearer $token") },
         )
     }
 
     suspend fun setEmployeeActive(userId: String, isActive: Boolean): Result<Unit> = runCatching {
-        val token = supabase.requireAccessToken()
+        supabase.requireAccessToken()
         supabase.functions.invoke(
             function = "admin-set-employee-active",
             body = buildJsonObject {
                 put("userId", userId)
                 put("isActive", isActive)
             },
-            headers = Headers.build { append(HttpHeaders.Authorization, "Bearer $token") },
         )
     }
 }
@@ -664,7 +709,7 @@ class TvRepository @Inject constructor(
     }
 
     suspend fun approvePairing(code: String, name: String, location: String): Result<Unit> = runCatching {
-        val token = supabase.requireAccessToken()
+        supabase.requireAccessToken()
         val response = supabase.functions.invoke(
             function = "tv-approve-pairing",
             body = buildJsonObject {
@@ -672,7 +717,6 @@ class TvRepository @Inject constructor(
                 put("name", name.trim())
                 put("location", location.trim())
             },
-            headers = Headers.build { append(HttpHeaders.Authorization, "Bearer $token") },
         )
         if (!response.status.isSuccess()) {
             val rawBody = response.bodyAsText()
@@ -700,11 +744,10 @@ class TvRepository @Inject constructor(
 
     suspend fun sendHeartbeat(appVersion: String) {
         runCatching {
-            val token = supabase.requireAccessToken()
+            supabase.requireAccessToken()
             supabase.functions.invoke(
                 function = "tv-heartbeat",
                 body = buildJsonObject { put("appVersion", appVersion) },
-                headers = Headers.build { append(HttpHeaders.Authorization, "Bearer $token") },
             )
         }
     }

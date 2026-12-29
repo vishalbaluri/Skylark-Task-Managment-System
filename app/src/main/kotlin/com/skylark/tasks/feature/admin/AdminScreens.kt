@@ -50,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.skylark.tasks.core.common.text.TaskTextFormatter
 import com.skylark.tasks.core.common.time.OrgClock
 import com.skylark.tasks.core.data.repository.ConfigRepository
 import com.skylark.tasks.core.data.repository.TaskRepository
@@ -185,7 +186,7 @@ class AdminViewModel @Inject constructor(
             userRepository.createEmployee(
                 email = email,
                 password = password,
-                displayName = name,
+                displayName = TaskTextFormatter.formatTitle(name.trim()),
                 role = if (isAdmin) UserRole.ADMIN else UserRole.USER,
                 department = dept.ifBlank { null },
                 designation = designation.ifBlank { null },
@@ -359,7 +360,7 @@ fun AdminDashboardScreen(
                     FilterChip(
                         selected = state.employeeFilterId == emp.id,
                         onClick = { onEmployeeFilter(if (state.employeeFilterId == emp.id) null else emp.id) },
-                        label = { Text(emp.displayName) },
+                        label = { Text(TaskTextFormatter.formatTitle(emp.displayName)) },
                     )
                 }
             }
@@ -460,7 +461,7 @@ fun EmployeesScreen(
                 ) {
                     AvatarInitials(emp.initials, emp.avatarColorHex)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(emp.displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(TaskTextFormatter.formatTitle(emp.displayName), style = MaterialTheme.typography.titleMedium)
                         val metaParts = listOfNotNull(
                             emp.email,
                             emp.designation?.takeIf { it.isNotBlank() },

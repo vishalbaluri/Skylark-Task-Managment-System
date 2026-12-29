@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -64,12 +65,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.skylark.tasks.BuildConfig
+import com.skylark.tasks.core.common.text.TaskTextFormatter
 import com.skylark.tasks.core.data.repository.AuthRepository
+import com.skylark.tasks.core.data.repository.TvRepository
 import com.skylark.tasks.core.designsystem.theme.SkylarkColors
 import com.skylark.tasks.core.designsystem.theme.SkylarkSpacing
 import com.skylark.tasks.core.designsystem.theme.parseHexColor
@@ -95,6 +99,7 @@ fun SkylarkDrawerContent(
     onChangePassword: () -> Unit,
     onChangeEmail: () -> Unit,
     onExportExcel: () -> Unit,
+    onPairTvClick: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOutClick: () -> Unit,
 ) {
@@ -200,7 +205,7 @@ fun SkylarkDrawerContent(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = user.displayName,
+                        text = TaskTextFormatter.formatTitle(user.displayName),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -253,6 +258,11 @@ fun SkylarkDrawerContent(
                         },
                     )
                 }
+                DrawerActionItem(
+                    icon = Icons.Default.Tv,
+                    label = "PAIR TV DISPLAY",
+                    onClick = onPairTvClick,
+                )
                 DrawerActionItem(
                     icon = Icons.Default.Sync,
                     label = "SYNC NOW",
@@ -420,7 +430,7 @@ fun EditProfileDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var displayName by remember { mutableStateOf(user.displayName) }
+    var displayName by remember { mutableStateOf(TaskTextFormatter.formatTitle(user.displayName)) }
     var department by remember { mutableStateOf(user.department.orEmpty()) }
     var designation by remember { mutableStateOf(user.designation.orEmpty()) }
     var selectedColor by remember { mutableStateOf(user.avatarColorHex) }
@@ -508,9 +518,14 @@ fun EditProfileDialog(
 
                 OutlinedTextField(
                     value = displayName,
-                    onValueChange = { if (it.length <= 60) displayName = it; errorMsg = null },
+                    onValueChange = {
+                        val upper = TaskTextFormatter.formatTitle(it)
+                        if (upper.length <= 60) displayName = upper
+                        errorMsg = null
+                    },
                     label = { Text("Display name") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -561,7 +576,7 @@ fun EditProfileDialog(
             Button(
                 enabled = !isSaving,
                 onClick = {
-                    val trimmedName = displayName.trim()
+                    val trimmedName = TaskTextFormatter.formatTitle(displayName.trim())
                     if (trimmedName.isEmpty()) {
                         errorMsg = "Display name cannot be empty."
                         return@Button
@@ -763,6 +778,104 @@ fun ChangeEmailDialog(
         },
         dismissButton = {
             TextButton(enabled = !isSaving, onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+fun PairTvDialog(
+    tvRepository: TvRepository,
+    onPaired: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var isPairing by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isPairing) onDismiss() },
+        title = { Text("Pair Skylark Tasks TV") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(SkylarkSpacing.sm)) {
+                Text(
+                    "Enter the 6-digit pairing code shown on your Android TV screen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { input ->
+                        code = input.filter { it.isDigit() }.take(6)
+                        errorMsg = null
+                    },
+                    label = { Text("6-digit code") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        errorMsg = null
+                    },
+                    label = { Text("Display name (e.g. Lab Wall TV)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = location,
+                    onValueChange = { location = it },
+                    label = { Text("Location (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                errorMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isPairing,
+                onClick = {
+                    if (code.length != 6) {
+                        errorMsg = "Enter a valid 6-digit code."
+                        return@Button
+                    }
+                    if (name.isBlank()) {
+                        errorMsg = "Enter a display name."
+                        return@Button
+                    }
+                    isPairing = true
+                    errorMsg = null
+                    scope.launch {
+                        tvRepository.approvePairing(code, name, location)
+                            .onSuccess {
+                                isPairing = false
+                                onPaired()
+                                onDismiss()
+                            }
+                            .onFailure { err ->
+                                isPairing = false
+                                errorMsg = err.message ?: "Pairing failed."
+                            }
+                    }
+                },
+            ) {
+                if (isPairing) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Approve & Pair TV")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isPairing, onClick = onDismiss) {
                 Text("Cancel")
             }
         },

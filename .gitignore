@@ -18,3 +18,9 @@ supabase/.temp/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Web portal
+web/node_modules/
+web/dist/
+web/.env
+web/.env.local

@@ -9,13 +9,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -27,8 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.skylark.tasks.core.common.text.TaskTextFormatter
 import com.skylark.tasks.core.designsystem.theme.SkylarkSpacing
 import com.skylark.tasks.core.model.Category
 import com.skylark.tasks.core.model.RecurrenceType
@@ -54,8 +64,14 @@ fun TaskEditorSheet(
     val isAdmin = currentUser.role == UserRole.ADMIN
     val isAdminAssignedReadOnlyFields = !isAdmin && existingTask != null && existingTask.createdByRole == UserRole.ADMIN
 
-    var title by remember { mutableStateOf(existingTask?.title.orEmpty()) }
-    var description by remember { mutableStateOf(existingTask?.description.orEmpty()) }
+    var title by remember { mutableStateOf(TaskTextFormatter.formatTitle(existingTask?.title.orEmpty())) }
+    var descriptionPoints by remember {
+        val parsed = TaskTextFormatter.parseDescriptionPoints(existingTask?.description.orEmpty())
+        mutableStateOf(if (parsed.isEmpty()) listOf("") else parsed)
+    }
+    val formattedDescription = remember(descriptionPoints) {
+        TaskTextFormatter.formatPointsForStorage(descriptionPoints)
+    }
     var priority by remember { mutableStateOf(existingTask?.priority ?: TaskPriority.MEDIUM) }
     var status by remember { mutableStateOf(existingTask?.status ?: TaskStatus.TODO) }
     var selectedCategoryId by remember { mutableStateOf(existingTask?.categoryId) }
@@ -81,24 +97,90 @@ fun TaskEditorSheet(
                 style = MaterialTheme.typography.titleLarge,
             )
 
+            if (isAdminAssignedReadOnlyFields) {
+                Text(
+                    text = "Assigned by admin — you can update status below.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             OutlinedTextField(
                 value = title,
-                onValueChange = { if (it.length <= 80) title = it; errorMsg = null },
+                onValueChange = {
+                    val upper = TaskTextFormatter.formatTitle(it)
+                    if (upper.length <= 80) title = upper
+                    errorMsg = null
+                },
                 label = { Text("Title (${title.length}/80)") },
                 enabled = !isAdminAssignedReadOnlyFields,
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedTextField(
-                value = description,
-                onValueChange = { if (it.length <= 200) description = it },
-                label = { Text("Short description (${description.length}/200)") },
-                enabled = !isAdminAssignedReadOnlyFields,
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(SkylarkSpacing.xs)) {
+                Text(
+                    text = "Points (${formattedDescription.length}/200)",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                descriptionPoints.forEachIndexed { index, point ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        OutlinedTextField(
+                            value = point,
+                            onValueChange = { input ->
+                                val cleaned = input.replace("\n", " ").replace("\r", " ")
+                                val candidate = descriptionPoints.toMutableList().apply { set(index, cleaned) }
+                                if (TaskTextFormatter.formatPointsForStorage(candidate).length <= 200 || cleaned.length < point.length) {
+                                    descriptionPoints = candidate
+                                }
+                            },
+                            placeholder = { Text("Point ${index + 1}") },
+                            enabled = !isAdminAssignedReadOnlyFields,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!isAdminAssignedReadOnlyFields && (descriptionPoints.size > 1 || point.isNotBlank())) {
+                            IconButton(
+                                onClick = {
+                                    descriptionPoints = if (descriptionPoints.size > 1) {
+                                        descriptionPoints.toMutableList().apply { removeAt(index) }
+                                    } else {
+                                        listOf("")
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Remove point",
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!isAdminAssignedReadOnlyFields && formattedDescription.length < 195) {
+                    TextButton(
+                        onClick = { descriptionPoints = descriptionPoints + "" },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                        )
+                        Spacer(modifier = Modifier.padding(start = 4.dp))
+                        Text("Add point")
+                    }
+                }
+            }
 
             if (isAdmin && employees.isNotEmpty()) {
                 val selectedEmp = employees.firstOrNull { it.id == selectedAssigneeId }
@@ -107,7 +189,7 @@ fun TaskEditorSheet(
                     onExpandedChange = { assigneeExpanded = !assigneeExpanded },
                 ) {
                     OutlinedTextField(
-                        value = selectedEmp?.displayName ?: currentUser.displayName,
+                        value = TaskTextFormatter.formatTitle(selectedEmp?.displayName ?: currentUser.displayName),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Assign to") },
@@ -125,7 +207,7 @@ fun TaskEditorSheet(
                                         emp.designation?.takeIf { it.isNotBlank() },
                                         emp.department?.takeIf { it.isNotBlank() } ?: emp.role.name,
                                     ).joinToString(" • ")
-                                    Text("${emp.displayName} ($meta)")
+                                    Text("${TaskTextFormatter.formatTitle(emp.displayName)} ($meta)")
                                 },
                                 onClick = {
                                     selectedAssigneeId = emp.id
@@ -228,12 +310,12 @@ fun TaskEditorSheet(
                     val cat = categories.firstOrNull { it.id == selectedCategoryId }
                     val task = Task(
                         id = existingTask?.id ?: UUID.randomUUID().toString(),
-                        title = title.trim(),
-                        description = description.trim(),
+                        title = TaskTextFormatter.formatTitle(title.trim()),
+                        description = TaskTextFormatter.formatPointsForStorage(descriptionPoints),
                         status = status,
                         priority = priority,
                         assigneeId = selectedAssigneeId,
-                        assigneeName = emp?.displayName ?: existingTask?.assigneeName ?: currentUser.displayName,
+                        assigneeName = TaskTextFormatter.formatTitle(emp?.displayName ?: existingTask?.assigneeName ?: currentUser.displayName),
                         assigneeAvatarColor = emp?.avatarColorHex ?: existingTask?.assigneeAvatarColor ?: currentUser.avatarColorHex,
                         createdById = existingTask?.createdById ?: currentUser.id,
                         createdByRole = existingTask?.createdByRole ?: currentUser.role,

@@ -21,12 +21,18 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-async function requireAdmin(req: Request) {
+async function requireActiveMember(req: Request) {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) throw jsonResponse({ error: "Missing Authorization header" }, 401);
 
   const admin = createAdminClient();
-  const token = authHeader.replace("Bearer ", "");
+  const candidates = authHeader
+    .split(",")
+    .map((part) => part.trim().replace(/^Bearer\s+/i, ""))
+    .filter(Boolean);
+  const token =
+    candidates.find((t) => t.startsWith("eyJ")) ??
+    candidates[candidates.length - 1];
   const { data: userData, error: userErr } = await admin.auth.getUser(token);
   if (userErr || !userData.user) throw jsonResponse({ error: "Invalid token" }, 401);
 
@@ -36,8 +42,13 @@ async function requireAdmin(req: Request) {
     .eq("id", userData.user.id)
     .single();
 
-  if (profErr || !profile || profile.role !== "admin" || !profile.is_active) {
-    throw jsonResponse({ error: "Admin access required" }, 403);
+  if (
+    profErr ||
+    !profile ||
+    !profile.is_active ||
+    (profile.role !== "admin" && profile.role !== "user")
+  ) {
+    throw jsonResponse({ error: "Active employee or admin access required" }, 403);
   }
   return { admin, callerId: profile.id };
 }
@@ -45,7 +56,7 @@ async function requireAdmin(req: Request) {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const { admin, callerId } = await requireAdmin(req);
+    const { admin, callerId } = await requireActiveMember(req);
     const { code, name, location = "" } = await req.json();
 
     if (!code || !/^\d{6}$/.test(String(code)) || !name) {

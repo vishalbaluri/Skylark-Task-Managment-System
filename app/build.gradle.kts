@@ -26,6 +26,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "EVERFRAME_APP_ID", "\"${prop("EVERFRAME_APP_ID", "")}\"")
+        buildConfigField("String", "EVERFRAME_SDK_KEY", "\"${prop("EVERFRAME_SDK_KEY", "")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -89,6 +91,7 @@ dependencies {
     implementation(libs.hilt.work)
     ksp(libs.hilt.ext.compiler)
     implementation(libs.work.runtime.ktx)
+    implementation(libs.everframe.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

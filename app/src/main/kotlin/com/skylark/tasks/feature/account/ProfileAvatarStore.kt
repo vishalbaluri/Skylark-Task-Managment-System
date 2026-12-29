@@ -35,7 +35,7 @@ import kotlin.math.min
 
 object ProfileAvatarStore {
     private const val DIR_NAME = "avatars"
-    private const val TARGET_SIZE_PX = 256
+    private const val TARGET_SIZE_PX = 512
 
     private fun avatarFile(context: Context, userId: String): File {
         val dir = File(context.filesDir, DIR_NAME)
@@ -70,7 +70,7 @@ object ProfileAvatarStore {
         val scaled = Bitmap.createScaledBitmap(square, TARGET_SIZE_PX, TARGET_SIZE_PX, true)
 
         val baos = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+        scaled.compress(Bitmap.CompressFormat.JPEG, 94, baos)
         val bytes = baos.toByteArray()
 
         FileOutputStream(avatarFile(context, userId)).use { out ->

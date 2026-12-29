@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -46,6 +47,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.skylark.tasks.core.common.text.TaskTextFormatter
 import com.skylark.tasks.core.data.repository.AuthRepository
 import com.skylark.tasks.core.designsystem.theme.SkylarkSpacing
 import com.skylark.tasks.core.model.UserProfile
@@ -141,8 +143,9 @@ class AuthViewModel @Inject constructor(
     }
 
     fun onDisplayNameChange(value: String) {
-        if (value.length <= 60) {
-            _uiState.update { it.copy(displayName = value, errorMessage = null) }
+        val upper = TaskTextFormatter.formatTitle(value)
+        if (upper.length <= 60) {
+            _uiState.update { it.copy(displayName = upper, errorMessage = null) }
         }
     }
 
@@ -204,7 +207,7 @@ class AuthViewModel @Inject constructor(
 
     fun signUp() {
         val state = _uiState.value
-        val name = state.displayName.trim()
+        val name = TaskTextFormatter.formatTitle(state.displayName.trim())
         val email = state.email.trim().lowercase()
         val password = state.password
         val confirm = state.confirmPassword
@@ -412,6 +415,7 @@ fun LoginScreen(
                         onValueChange = viewModel::onDisplayNameChange,
                         label = { Text("Full name") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(

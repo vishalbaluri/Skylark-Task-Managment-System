@@ -26,6 +26,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "EVERFRAME_APP_ID", "\"${prop("EVERFRAME_TV_APP_ID", "")}\"")
+        buildConfigField("String", "EVERFRAME_SDK_KEY", "\"${prop("EVERFRAME_TV_SDK_KEY", "")}\"")
     }
 
     flavorDimensions += "env"
@@ -84,4 +86,5 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+    implementation(libs.everframe.core)
 }

@@ -25,6 +25,7 @@ datastore = "1.1.1"
 supabase = "3.0.3"
 ktor = "3.0.3"
 desugarJdkLibs = "2.1.4"
+everframe = "1.6.7"
 
 junit = "4.13.2"
 turbine = "1.2.0"
@@ -89,6 +90,9 @@ ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 
 # Desugaring
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
+
+# Crash Reporting
+everframe-core = { module = "dev.everframe:core", version.ref = "everframe" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }

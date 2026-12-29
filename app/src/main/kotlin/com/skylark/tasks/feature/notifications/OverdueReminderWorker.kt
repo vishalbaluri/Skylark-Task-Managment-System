@@ -22,6 +22,8 @@ import com.skylark.tasks.core.common.time.OrgClock
 import com.skylark.tasks.core.data.local.TaskDao
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import java.util.Calendar
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -83,10 +85,33 @@ class OverdueReminderWorker @AssistedInject constructor(
         private const val WORK_NAME = "skylark_daily_overdue_reminder"
         private const val CHANNEL_ID = "skylark_reminders"
         private const val NOTIFICATION_ID = 1001
+        private const val TARGET_HOUR = 9
+        private const val TARGET_MINUTE = 30
+
+        internal fun millisUntilNextMorningReminder(
+            nowMillis: Long = System.currentTimeMillis(),
+            timeZone: TimeZone = TimeZone.getTimeZone("Asia/Kolkata"),
+        ): Long {
+            val now = Calendar.getInstance(timeZone).apply {
+                timeInMillis = nowMillis
+            }
+            val next = Calendar.getInstance(timeZone).apply {
+                timeInMillis = nowMillis
+                set(Calendar.HOUR_OF_DAY, TARGET_HOUR)
+                set(Calendar.MINUTE, TARGET_MINUTE)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now.timeInMillis) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            return (next.timeInMillis - now.timeInMillis).coerceAtLeast(1_000L)
+        }
 
         fun schedule(context: Context) {
+            val initialDelayMs = millisUntilNextMorningReminder()
             val request = PeriodicWorkRequestBuilder<OverdueReminderWorker>(24, TimeUnit.HOURS)
-                .setInitialDelay(1, TimeUnit.HOURS)
+                .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,

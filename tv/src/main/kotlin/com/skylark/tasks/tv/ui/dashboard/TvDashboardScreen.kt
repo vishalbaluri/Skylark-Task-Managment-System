@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -58,6 +61,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.skylark.tasks.core.common.text.TaskTextFormatter
 import com.skylark.tasks.core.common.time.OrgClock
 import com.skylark.tasks.core.data.repository.AuthRepository
 import com.skylark.tasks.core.data.repository.TaskRepository
@@ -89,12 +93,12 @@ import java.net.URL
 import javax.inject.Inject
 
 // Proportional table column weights matching the reference sketch
-private const val COL_WEIGHT_EMPLOYEE = 2.0f
-private const val COL_WEIGHT_TASK = 3.0f
-private const val COL_WEIGHT_DATE = 1.5f
-private const val COL_WEIGHT_CATEGORY = 1.5f
-private const val COL_WEIGHT_PRIORITY = 1.2f
-private const val COL_WEIGHT_STATUS = 1.5f
+private const val COL_WEIGHT_EMPLOYEE = 1.7f
+private const val COL_WEIGHT_TASK = 4.3f
+private const val COL_WEIGHT_DATE = 1.3f
+private const val COL_WEIGHT_CATEGORY = 1.2f
+private const val COL_WEIGHT_PRIORITY = 1.0f
+private const val COL_WEIGHT_STATUS = 1.2f
 
 private val TABLE_BORDER_COLOR = Color(0xFF2D3F5F)
 private val TABLE_HEADER_BG = Color(0xFF1A2942)
@@ -683,7 +687,8 @@ private fun TvTableDataRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(rowHeight)
+            .height(IntrinsicSize.Min)
+            .heightIn(min = rowHeight)
             .background(rowBg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -710,13 +715,13 @@ private fun TvTableDataRow(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = task.assigneeName.ifBlank { "Unassigned" },
+                text = TaskTextFormatter.formatTitle(task.assigneeName.ifBlank { "UNASSIGNED" }),
                 color = Color.White,
                 fontSize = (18 * scale).sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                lineHeight = (21 * scale).sp,
+                softWrap = true,
             )
             task.assigneeDesignation?.takeIf { it.isNotBlank() }?.let { designation ->
                 Text(
@@ -725,8 +730,8 @@ private fun TvTableDataRow(
                     fontSize = (14 * scale).sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = (17 * scale).sp,
+                    softWrap = true,
                 )
             }
         }
@@ -742,22 +747,40 @@ private fun TvTableDataRow(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = task.title,
+                text = TaskTextFormatter.formatTitle(task.title),
                 color = Color.White,
                 fontSize = (18 * scale).sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                lineHeight = (22 * scale).sp,
+                softWrap = true,
             )
-            if (task.description.isNotBlank()) {
+            val descriptionPoints = remember(task.description) {
+                TaskTextFormatter.parseDescriptionPoints(task.description)
+            }
+            if (descriptionPoints.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = task.description,
-                    color = Color(0xFF94A3B8),
-                    fontSize = (15 * scale).sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    descriptionPoints.forEach { point ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = "•",
+                                color = SkylarkColors.TealSecondaryDark,
+                                fontSize = (15 * scale).sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = point,
+                                color = Color(0xFFCBD5E1),
+                                fontSize = (15 * scale).sp,
+                                lineHeight = (19 * scale).sp,
+                                softWrap = true,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -925,20 +948,20 @@ private fun EmployeeGridBoard(
                     )
                     Column {
                         Text(
-                            text = "$employee (${empTasks.size})",
+                            text = "${TaskTextFormatter.formatTitle(employee)} (${empTasks.size})",
                             color = Color.White,
                             fontSize = (18 * scale).sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = (21 * scale).sp,
+                            softWrap = true,
                         )
                         firstTask.assigneeDesignation?.takeIf { it.isNotBlank() }?.let { d ->
                             Text(
                                 text = d,
                                 color = Color(0xFF94A3B8),
                                 fontSize = (14 * scale).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = (17 * scale).sp,
+                                softWrap = true,
                             )
                         }
                     }
@@ -964,7 +987,7 @@ private fun EmployeeGridBoard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = task.title,
+                                    text = TaskTextFormatter.formatTitle(task.title),
                                     color = Color.White,
                                     fontSize = (16 * scale).sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1024,7 +1047,11 @@ private fun TvEmployeePhoto(
                             if (downloaded.isNotEmpty()) cacheFile.writeBytes(downloaded)
                         }
                     }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                        inScaled = false
+                    }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)?.asImageBitmap()
                 }.getOrNull()
             }
         }
@@ -1036,8 +1063,7 @@ private fun TvEmployeePhoto(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .background(parseHexColor(colorHex))
-            .border(1.5.dp, Color(0xFF475569), shape),
+            .background(parseHexColor(colorHex)),
         contentAlignment = Alignment.Center,
     ) {
         if (loaded != null) {
@@ -1045,6 +1071,7 @@ private fun TvEmployeePhoto(
                 bitmap = loaded,
                 contentDescription = initials,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

@@ -28,7 +28,13 @@ serve(async (req) => {
     if (!authHeader) return jsonResponse({ error: "Missing Authorization" }, 401);
 
     const admin = createAdminClient();
-    const token = authHeader.replace("Bearer ", "");
+    const candidates = authHeader
+      .split(",")
+      .map((part) => part.trim().replace(/^Bearer\s+/i, ""))
+      .filter(Boolean);
+    const token =
+      candidates.find((t) => t.startsWith("eyJ")) ??
+      candidates[candidates.length - 1];
     const { data: userData, error: userErr } = await admin.auth.getUser(token);
     if (userErr || !userData.user) return jsonResponse({ error: "Invalid token" }, 401);
 
